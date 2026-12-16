@@ -1,0 +1,12 @@
+{
+  "name": "ABECAM Gestion",
+  "short_name": "ABECAM",
+  "description": "Gestion des membres, villages et cotisations de l'association ABECAM",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0F3B2E",
+  "theme_color": "#0F3B2E",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0F3B2E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ABECAM">
+<meta name="robots" content="noindex,nofollow">
+<title>ABECAM Gestion</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="auth" class="auth" hidden></div>
+<div id="app" hidden>
+  <header class="mbar"><div class="brand-mark">AB</div><b id="mName">ABECAM</b><span class="sp"></span>
+    <button data-v="qualite" aria-label="Contrôle des données"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span class="badge" id="mBadge" hidden></span></button>
+    <button data-v="parametres" aria-label="Paramètres"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button></header>
+  <button class="fab" id="fab" hidden aria-label="Ajouter"></button>
+  <div class="shell">
+    <aside class="rail">
+      <div class="brand"><div class="brand-mark">AB</div><div><b id="assoName">ABECAM</b><small>Gestion des membres</small></div></div>
+      <nav class="nav" id="nav" aria-label="Sections"></nav>
+      <div class="rail-foot"><span id="conn"><i class="dot"></i>Connexion…</span><span id="who"></span></div>
+    </aside>
+    <main id="main" tabindex="-1"></main>
+  </div>
+  <div id="layer"></div>
+</div>
+<div id="printArea" aria-hidden="true"></div>
+<div id="toast" class="toast" hidden role="status"></div>
+<noscript><p style="padding:24px">Cette application nécessite JavaScript.</p></noscript>
+<script src="supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
