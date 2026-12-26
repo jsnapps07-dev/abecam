@@ -91,3 +91,12 @@ Sur téléphone : ouvrir le site puis « Ajouter à l'écran d'accueil » pour l
 - Dans la fiche d'une assistance en cours, le bouton **Payer par mobile money** ouvre la déclaration avec l'événement déjà choisi et la contribution par membre en montant par défaut. On peut aussi choisir « Assistance : … » dans le champ « Objet du paiement » du menu Payer.
 - Même circuit que les cotisations : déclaration avec référence, puis validation ou refus par le trésorier. À la validation, le montant s'ajoute à la contribution du membre dans la collecte de l'assistance.
 - Le bénéficiaire ne contribue pas à sa propre assistance, et on ne peut pas déclarer pour une assistance clôturée.
+
+## Gestion des comptes (Paramètres → Comptes et rôles)
+
+L'administrateur peut créer un compte, modifier l'e-mail, le mot de passe et le rôle, ou supprimer un compte, sans passer par Supabase.
+Cela repose sur la fonction serveur `abecam-comptes` (Supabase Edge Function, déjà déployée) : la clé secrète reste côté serveur, jamais dans le site.
+- **Nouveau compte** : e-mail, mot de passe provisoire (bouton « Générer »), rôle. Une fiche « Identifiants » s'affiche avec un bouton de copie.
+- **Modifier** : e-mail, nouveau mot de passe (facultatif), rôle, village (responsable), fiche membre (membre).
+- **Supprimer** : impossible pour votre propre compte et pour le dernier administrateur.
+Fichiers à mettre à jour sur GitHub : `app.js`, `data.js`, `LISEZ-MOI.md`.

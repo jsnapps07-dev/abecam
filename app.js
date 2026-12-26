@@ -90,6 +90,7 @@ async function guard(fn, okMsg){
     if(e && e.code==='denied') toast('Action non autorisée avec votre rôle.');
     else if(e && e.code==='auth') toast('Session expirée. Reconnectez-vous.');
     else if(e && e.code==='23505') toast('Cette référence de transaction a déjà été déclarée.');
+    else if(e && e.code==='msg') toast(e.message||'Action refusée.');
     else if(e && e.code==='P0001') toast(e.message||'Action refusée.');
     else if(e && /23503/.test(e.code||'')) toast('Impossible : cet élément est utilisé ailleurs.');
     else toast('Enregistrement impossible pour le moment. Réessayez.');
@@ -412,8 +413,8 @@ function vParametres(){
     <div class="field"><label>Numéros d’encaissement mobile money</label><div class="f2">${Object.entries(OPMM).map(([k,l])=>`<div class="field"><label for="cfgM_${k}" class="faint" style="font-size:13px">${l}</label><input id="cfgM_${k}" class="input" inputmode="tel" data-mmn="${k}" value="${esc((S.config.moyensPaiement||{})[k]||'')}" placeholder="07 00 00 00 00"></div>`).join('')}</div></div>
     <div class="field"><label for="cfgCons">Consigne affichée aux membres (facultatif)</label><textarea id="cfgCons" class="input" rows="2" placeholder="ex. Indiquez votre nom et votre village dans le motif du transfert.">${esc(S.config.consignePaiement||'')}</textarea></div>
     <div class="row"><button class="btn primary" type="submit">Enregistrer</button></div></form></section>
-  <section class="panel" style="max-width:640px;margin-top:18px"><div class="panel-h"><h2>Comptes et rôles</h2></div><div class="panel-b grid">
-    <p class="faint" style="margin:0;font-size:13px">Chaque compte reçoit un rôle ici. Pour créer un nouveau compte : Supabase, Authentication, Users, « Add user » ; il apparaît ensuite dans cette liste pour recevoir son rôle.</p>
+  <section class="panel" style="max-width:640px;margin-top:18px"><div class="panel-h"><h2>Comptes et rôles</h2><button class="btn sm primary" data-act="newCpt">${I.plus}Nouveau compte</button></div><div class="panel-b grid">
+    <p class="faint" style="margin:0;font-size:13px">Créez un compte, changez son adresse e-mail, son mot de passe ou son rôle, ou supprimez-le. Le mot de passe provisoire est à transmettre à la personne.</p>
     <div class="pres" id="comptesBox" style="max-height:none"><div class="faint" style="padding:12px">Chargement…</div></div></div></section>`:'') +
   `<section class="panel" style="max-width:640px;margin-top:18px"><div class="panel-h"><h2>Exports</h2></div><div class="panel-b row">
     <button class="btn" data-act="csv">${I.dl}Annuaire des membres (CSV)</button>${S.role==='admin'||S.role==='tresorier'?`<button class="btn" data-act="csvCot">${I.dl}Cotisations de ${moisLabel(S.mois)} (CSV)</button>`:''}</div></section>`;
@@ -521,11 +522,49 @@ function comptesHTML(list){
   if(!list.length) return '<div class="faint" style="padding:12px">Aucun compte.</div>';
   return list.map(c=>{ const me=S.user&&c.user_id===S.user.id;
     const cn=c.derniere_connexion?new Date(c.derniere_connexion).toLocaleDateString('fr-FR'):'jamais';
-    return `<div class="pres-r" data-cpt="${c.user_id}"><div class="grow" style="min-width:200px"><b class="name">${esc(c.email)}</b>${me?' <span class="chip acc">vous</span>':''}<div class="faint" style="font-size:12.5px">Dernière connexion : ${cn}</div></div>
-      <select class="input" data-f="role" style="width:auto" aria-label="Rôle de ${esc(c.email)}"><option value="">Aucun accès</option>${ROLE_OPTS.map(r=>`<option value="${r}" ${c.role===r?'selected':''}>${ROLE_LABEL[r]}</option>`).join('')}</select>
-      <select class="input" data-f="village" style="width:auto" aria-label="Village de ${esc(c.email)}" ${c.role==='responsable'?'':'hidden'}><option value="">— Village —</option>${S.villages.map(v=>`<option value="${v.id}" ${c.village_id===v.id?'selected':''}>${esc(v.nom)}</option>`).join('')}</select>
-      <select class="input" data-f="membre" style="width:auto;max-width:220px" aria-label="Fiche membre de ${esc(c.email)}" ${c.role==='membre'?'':'hidden'}><option value="">— Fiche membre —</option>${actifs().sort((a,b)=>a.nom.localeCompare(b.nom)).map(m=>`<option value="${m.id}" ${c.membre_id===m.id?'selected':''}>${esc(fullName(m))}</option>`).join('')}</select>
-      <button class="btn sm primary" data-savecpt="${c.user_id}">Enregistrer</button></div>`; }).join('');
+    const lien=c.role==='responsable'&&c.village_id?' · '+esc(vName(c.village_id)):(c.role==='membre'&&c.membre_id&&S.membres.get(c.membre_id)?' · '+esc(fullName(S.membres.get(c.membre_id))):'');
+    return `<div class="pres-r" data-cpt="${c.user_id}"><div class="grow" style="min-width:200px"><b class="name">${esc(c.email)}</b>${me?' <span class="chip acc">vous</span>':''}<div class="faint" style="font-size:12.5px">Dernière connexion : ${cn}${lien}</div></div>
+      <span class="chip ${c.role?'acc':'warn'}">${c.role?ROLE_LABEL[c.role]:'Aucun accès'}</span><button class="btn sm" data-editcpt="${c.user_id}">Modifier</button></div>`; }).join('');
+}
+const genPw=()=>{ const cs='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'; const a=new Uint32Array(10); crypto.getRandomValues(a); return [...a].map(x=>cs[x%cs.length]).join(''); };
+function openCompte(uid){
+  if(S.role!=='admin') return;
+  const isNew=!uid; const c=isNew?{user_id:'',email:'',role:'membre',village_id:'',membre_id:'',nom:''}:S.comptes.find(x=>x.user_id===uid);
+  if(!c) return; const me=!isNew&&S.user&&uid===S.user.id;
+  const mems=actifs().sort((a,b)=>a.nom.localeCompare(b.nom));
+  drawer(isNew?'Nouveau compte':'Modifier le compte', `
+   <div class="field"><label for="cpMail">Adresse e-mail</label><input id="cpMail" type="email" class="input" autocomplete="off" value="${esc(c.email)}"></div>
+   <div class="field"><label for="cpPw">${isNew?'Mot de passe provisoire':'Nouveau mot de passe (laisser vide pour ne pas le changer)'}</label>
+     <div class="row" style="gap:6px;flex-wrap:nowrap"><input id="cpPw" class="input" autocomplete="new-password" placeholder="8 caractères minimum" style="flex:1;min-width:0"><button type="button" class="btn sm" id="cpGen">Générer</button></div></div>
+   <div class="field"><label for="cpRole">Rôle</label><select id="cpRole" class="input" ${me?'disabled':''}>${isNew?'':'<option value="">Aucun accès</option>'}${ROLE_OPTS.map(r=>`<option value="${r}" ${c.role===r?'selected':''}>${ROLE_LABEL[r]}</option>`).join('')}</select>${me?'<div class="faint" style="font-size:12.5px;margin-top:4px">Vous ne pouvez pas modifier votre propre rôle.</div>':''}</div>
+   <div class="field" id="cpVilW" ${c.role==='responsable'?'':'hidden'}><label for="cpVil">Village du responsable</label><select id="cpVil" class="input"><option value="">— Choisir —</option>${S.villages.map(v=>`<option value="${v.id}" ${c.village_id===v.id?'selected':''}>${esc(v.nom)}</option>`).join('')}</select></div>
+   <div class="field" id="cpMemW" ${c.role==='membre'?'':'hidden'}><label for="cpMem">Fiche du membre</label><select id="cpMem" class="input"><option value="">— Aucune —</option>${mems.map(m=>`<option value="${m.id}" ${c.membre_id===m.id?'selected':''}>${esc(fullName(m))}</option>`).join('')}</select></div>
+   <div class="field"><label for="cpNom">Nom affiché (facultatif)</label><input id="cpNom" class="input" value="${esc(c.nom||'')}"></div><div id="delZone"></div>`,
+   `${!isNew&&!me?'<button class="btn danger" id="cpDel" style="margin-right:auto">Supprimer</button>':''}<button class="btn" data-close>Annuler</button><button class="btn primary" id="cpSave">Enregistrer</button>`);
+  $('#cpGen').onclick=()=>{ $('#cpPw').value=genPw(); };
+  $('#cpRole').addEventListener('change',()=>{ $('#cpVilW').hidden=$('#cpRole').value!=='responsable'; $('#cpMemW').hidden=$('#cpRole').value!=='membre'; });
+  const recap=(email,pw)=>{ const site=location.origin+location.pathname; const txt=`ABECAM Gestion\nAdresse : ${site}\nE-mail : ${email}\nMot de passe : ${pw}`;
+    $('#layer .drawer-b').innerHTML=`<div class="grow"><p style="margin:0 0 10px"><b>Enregistré.</b> Transmettez ces identifiants à la personne, puis demandez-lui de changer son mot de passe dans Paramètres.</p><pre class="mono" style="white-space:pre-wrap;background:var(--sunk);padding:12px;border-radius:8px;margin:0">${esc(txt)}</pre></div>`;
+    $('#layer .drawer-f').innerHTML=`<button class="btn" data-close>Fermer</button><button class="btn primary" id="cpCopy">Copier les identifiants</button>`;
+    $('#cpCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText(txt); toast('Identifiants copiés'); }catch(e){ toast('Copie impossible.'); } }; };
+  $('#cpSave').onclick=async()=>{
+    const email=$('#cpMail').value.trim().toLowerCase(), pw=$('#cpPw').value, role=me?c.role:$('#cpRole').value, vil=$('#cpVil').value, mem=$('#cpMem').value, nom=$('#cpNom').value.trim();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast('Adresse e-mail invalide.'); return; }
+    if((isNew||pw)&&pw.length<8){ toast('Le mot de passe doit avoir 8 caractères minimum.'); return; }
+    if(role==='responsable'&&!vil){ toast('Choisissez le village du responsable.'); return; }
+    $('#cpSave').disabled=true;
+    const ok=await guard(async()=>{
+      if(isNew) await AB.adminCompte('create',{email,password:pw,role,village_id:vil,membre_id:mem,nom});
+      else{
+        if(email!==c.email||pw) await AB.adminCompte('update',{user_id:uid,email:email!==c.email?email:undefined,password:pw||undefined});
+        if(!me&&(role!==(c.role||'')||vil!==(c.village_id||'')||mem!==(c.membre_id||'')||nom!==(c.nom||''))){ if(role) await AB.setAccess(uid,role,vil,nom,mem); else await AB.removeAccess(uid); }
+      } });
+    if(!ok){ const b=$('#cpSave'); if(b) b.disabled=false; return; }
+    loadComptes();
+    if(isNew||pw){ recap(email,pw); toast(isNew?'Compte créé':'Compte mis à jour'); } else { toast('Compte mis à jour'); closeDrawer(); }
+  };
+  const d=$('#cpDel'); if(d) d.onclick=()=>{ $('#delZone').innerHTML=`<div class="confirm">Supprimer définitivement le compte ${esc(c.email)} ? La personne ne pourra plus se connecter.<button class="btn sm danger" id="cpDelOk">Supprimer</button></div>`;
+    $('#cpDelOk').onclick=async()=>{ if(await guard(()=>AB.adminCompte('delete',{user_id:uid}),'Compte supprimé')){ closeDrawer(); loadComptes(); } }; };
 }
 async function loadComptes(){
   const box=$('#comptesBox'); if(!box) return;
@@ -621,7 +660,7 @@ function afterRender(){
     const data={nom:$('#cfgNom').value.trim()||'ABECAM',mensuelle:+$('#cfgMens').value.replace(/\D/g,'')||0,devise:$('#cfgDev').value.trim()||'FCFA',
       indicatif:$('#cfgInd').value.replace(/\D/g,'')||'225',modeleRappel:$('#cfgMod').value.trim()||DEFAULT_MODELE,assistDefauts:ad,moyensPaiement:mmn,consignePaiement:$('#cfgCons').value.trim()};
     await guard(()=>S.db.doc('config/main').set(data),'Paramètres enregistrés'); });
-  if($('#comptesBox')){ loadComptes(); $('#comptesBox').addEventListener('change',e=>{ const sel=e.target.closest('[data-f=role]'); if(!sel) return; const v=sel.closest('[data-cpt]').querySelector('[data-f=village]'); v.hidden=sel.value!=='responsable'; sel.closest('[data-cpt]').querySelector('[data-f=membre]').hidden=sel.value!=='membre'; }); }
+  if($('#comptesBox')) loadComptes();
   const pf=$('#pwForm'); if(pf) pf.addEventListener('submit',async e=>{ e.preventDefault(); const v=$('#npw').value;
     if(v.length<8){ toast('8 caractères minimum.'); return; }
     try{ await AB.auth.setPassword(v); $('#npw').value=''; toast('Mot de passe modifié'); }catch(err){ toast('Modification impossible. Reconnectez-vous puis réessayez.'); } });
@@ -629,7 +668,7 @@ function afterRender(){
 
 /* ---------- global clicks ---------- */
 document.addEventListener('click', async e=>{
-  const t=e.target.closest('[data-pin],[data-copy],[data-member],[data-go],[data-act],[data-village],[data-cv],[data-meet],[data-resolve],[data-reopen],[data-merge],[data-ass],[data-sv],[data-cpmsg],[data-savecpt],[data-mmok],[data-mmno],[data-mmdel]');
+  const t=e.target.closest('[data-pin],[data-copy],[data-member],[data-go],[data-act],[data-village],[data-cv],[data-meet],[data-resolve],[data-reopen],[data-merge],[data-ass],[data-sv],[data-cpmsg],[data-editcpt],[data-mmok],[data-mmno],[data-mmdel]');
   if(!t || !S.role) return;
   if(t.dataset.pin){ S.mapSel=t.dataset.pin; if(S.view!=='villages'){S.view='villages';} render(true); if(t.dataset.scroll){ const c=$('#carte'); c&&c.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'}); } return; }
   if(t.dataset.copy!==undefined){ e.stopPropagation(); const n=t.dataset.copy;
@@ -645,11 +684,7 @@ document.addEventListener('click', async e=>{
   if(t.dataset.mmdel){ await guard(()=>S.db.doc('mm/'+t.dataset.mmdel).delete(),'Déclaration annulée'); return; }
   if(t.dataset.sv!==undefined){ S.suiviVillage=t.dataset.sv; render(true); return; }
   if(t.dataset.cpmsg){ const m=S.membres.get(t.dataset.cpmsg); if(m){ try{ await navigator.clipboard.writeText(rappelMsg(m)); toast('Message copié'); }catch(err){ toast('Copie impossible.'); } } return; }
-  if(t.dataset.savecpt){ if(S.role!=='admin') return; const row=t.closest('[data-cpt]'); const role=row.querySelector('[data-f=role]').value, vil=row.querySelector('[data-f=village]').value;
-    if(role==='responsable'&&!vil){ toast('Choisissez le village du responsable.'); return; }
-    const c=S.comptes.find(x=>x.user_id===t.dataset.savecpt);
-    const mem=row.querySelector('[data-f=membre]').value;
-    if(await guard(()=>role?AB.setAccess(c.user_id,role,vil,c.nom,mem):AB.removeAccess(c.user_id),'Accès mis à jour')) loadComptes(); return; }
+  if(t.dataset.editcpt){ openCompte(t.dataset.editcpt); return; }
   if(t.dataset.resolve){ if(can.qualite()) await guard(()=>S.db.doc('alertes/'+t.dataset.resolve).update({resolu:true}),'Anomalie marquée traitée'); return; }
   if(t.dataset.reopen){ if(can.qualite()) await guard(()=>S.db.doc('alertes/'+t.dataset.reopen).update({resolu:false})); return; }
   if(t.dataset.merge){ if(can.qualite()) openMerge(t.dataset.merge); return; }
@@ -664,6 +699,7 @@ document.addEventListener('click', async e=>{
   if(a==='copyGeo'){ const v=village(S.mapSel); const txt=v.lat+', '+v.lon; try{ await navigator.clipboard.writeText(txt); toast('Coordonnées copiées : '+txt); }catch(err){ toast(txt); } }
   if(a==='csvCot') exportCotis();
   if(a==='newPay') openPaiement();
+  if(a==='newCpt') openCompte(null);
   if(a==='csvEtat') exportEtat();
   if(a==='printEtat') printEtat();
   if(a==='cpLate'){ const l=lateList().map(m=>fullName(m)+' ('+vName(m.village)+') : '+money(resteCot(m))).join('\n'); try{ await navigator.clipboard.writeText(l); toast('Liste copiée'); }catch(err){ toast('Copie impossible.'); } }

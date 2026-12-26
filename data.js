@@ -170,6 +170,16 @@
     const { error } = await sb.from('abecam_profiles').upsert(row, { onConflict: 'user_id' });
     if (error) throw fail(error);
   };
+  AB.adminCompte = async (action, payload) => {
+    const { data, error } = await sb.functions.invoke('abecam-comptes', { body: { action, ...payload } });
+    if (error) {
+      let msg = 'Opération impossible pour le moment.';
+      try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) {}
+      throw Object.assign(new Error(msg), { code: 'msg' });
+    }
+    if (data && data.error) throw Object.assign(new Error(data.error), { code: 'msg' });
+    return data;
+  };
   AB.validerPaiement = async id => {
     const { error } = await sb.rpc('abecam_valider_paiement', { p_id: id });
     if (error) throw fail(error);
